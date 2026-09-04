@@ -60,13 +60,18 @@ def test_incoming_text_message_triggers_agent_and_sends_reply(settings, monkeypa
 
     # Substitui o AgentEngine usado pelo webhook por um fake determinístico —
     # o objetivo deste teste é validar o pipeline do webhook, não o LLM.
+    from core.models import Message
     from integrations.whatsapp import views as views_module
 
     class FakeAgentEngine:
-        def handle_message(self, *, user, conversation, text):
-            from agent.engine import AgentResult
-
-            return AgentResult(reply_text="Você não tem nada amanhã.")
+        def handle_inbound_text(self, user, conversation, text, external_message_id=None):
+            Message.objects.create(
+                conversation=conversation, direction=Message.Direction.INBOUND,
+                raw_text=text, external_message_id=external_message_id,
+            )
+            reply = "Você não tem nada amanhã."
+            Message.objects.create(conversation=conversation, direction=Message.Direction.OUTBOUND, raw_text=reply)
+            return reply
 
     monkeypatch.setattr(views_module, "AgentEngine", FakeAgentEngine)
 

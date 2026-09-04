@@ -10,9 +10,11 @@ class IntegrationsConfig(AppConfig):
         from integrations.calendar.adapter import CalendarAdapter
         from integrations.claude_provider.adapter import ClaudeProvider
         from integrations.gmail.adapter import GmailAdapter
+        from integrations.slack.adapter import SlackAdapter
         from integrations.whatsapp.adapter import WhatsAppAdapter
 
         registry.register(CalendarAdapter())
         registry.register(ClaudeProvider())
         registry.register(GmailAdapter())
+        registry.register(SlackAdapter())
         registry.register(WhatsAppAdapter())

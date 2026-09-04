@@ -102,9 +102,22 @@ class Integration(TimestampedModel):
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.NOT_CONFIGURED)
     auth_type = models.CharField(max_length=32, choices=AuthType.choices, default=AuthType.NONE)
     scopes = models.JSONField(default=list, blank=True)
+    # Identificador opaco da conta externa (ex.: Slack "<team_id>:<slack_user_id>"),
+    # usado para resolver de volta a este User quando uma mensagem chega por um
+    # canal que não é o WhatsApp (ex.: webhook de eventos do Slack). Vazio para
+    # integrações que não precisam de mapeamento reverso (Gmail, Calendar...).
+    external_account_id = models.CharField(max_length=255, blank=True, default="")
 
     class Meta:
         unique_together = ("user", "provider", "name")
+        indexes = [models.Index(fields=["provider", "external_account_id"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "external_account_id"],
+                condition=~models.Q(external_account_id=""),
+                name="unique_provider_external_account_id",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.provider}.{self.name} ({self.status})"

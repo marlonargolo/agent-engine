@@ -23,7 +23,9 @@ def test_callback_persists_user_token_encrypted(settings):
         "https://slack.com/api/oauth.v2.access",
         json={
             "ok": True,
-            "team": {"name": "Meu Workspace"},
+            "access_token": "xoxb-real-bot-token",
+            "bot_user_id": "B1",
+            "team": {"id": "T1", "name": "Meu Workspace"},
             "authed_user": {"id": "U1", "access_token": "xoxp-real-user-token", "scope": "search:read,channels:history"},
         },
         status=200,
@@ -34,6 +36,7 @@ def test_callback_persists_user_token_encrypted(settings):
     assert callback_response.json()["team"] == "Meu Workspace"
 
     from core.models import Integration, User
+    from integrations.models import SlackWorkspace
 
     user = User.objects.get(whatsapp_number="5571999990000")
     integration = Integration.objects.get(user=user, provider="slack", name="slack")
@@ -41,6 +44,13 @@ def test_callback_persists_user_token_encrypted(settings):
 
     assert "xoxp-real-user-token" not in token.access_token_encrypted
     assert token.access_token == "xoxp-real-user-token"
+    assert integration.external_account_id == "T1:U1"
+
+    # o bot token (xoxb-) é por workspace — usado pelo webhook de eventos
+    # (integrations/slack/views.py) para responder mensagens automaticamente.
+    workspace = SlackWorkspace.objects.get(team_id="T1")
+    assert workspace.bot_access_token == "xoxb-real-bot-token"
+    assert "xoxb-real-bot-token" not in workspace.bot_access_token_encrypted
 
 
 @responses.activate

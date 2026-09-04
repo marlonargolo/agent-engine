@@ -20,12 +20,5 @@ def agent_message(request):
     user, _ = User.objects.get_or_create(whatsapp_number=whatsapp_number, defaults={"display_name": whatsapp_number})
     conversation, _ = Conversation.objects.get_or_create(user=user, channel="api", is_active=True)
 
-    engine = AgentEngine()
-    try:
-        result = engine.handle_message(user=user, conversation=conversation, text=text)
-    except RuntimeError as exc:
-        # Falha de configuração do provedor de IA (ex.: API key ausente) —
-        # nunca inventamos uma resposta, retornamos o erro real (§3, §32).
-        return Response({"error": str(exc)}, status=503)
-
-    return Response({"reply": result.reply_text})
+    reply = AgentEngine().handle_inbound_text(user, conversation, text)
+    return Response({"reply": reply})

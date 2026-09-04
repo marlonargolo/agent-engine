@@ -8,6 +8,12 @@ Documentação oficial usada:
 Slack usa "user token" (xoxp-...) para operações em nome do usuário
 (necessário para conversations.history/replies em canais que o app não é
 membro, e para search.messages). Solicitamos user_scope para isso.
+
+Além disso, solicitamos escopos de **bot** (`scope=`) para que a instalação
+também emita um bot token (xoxb-...), necessário para o canal bidirecional:
+receber eventos da Events API (mensagens diretas e menções ao bot) e
+responder por chat.postMessage como o bot — ver integrations/slack/views.py
+e SLACK.md ("Canal bidirecional").
 """
 from __future__ import annotations
 
@@ -33,6 +39,17 @@ USER_SCOPES = [
     "chat:write",
 ]
 
+# scope: token de bot (xoxb-) — usado apenas para o canal bidirecional
+# (receber DMs/menções via Events API e responder como o bot). Deliberadamente
+# restrito a DM + menção explícita, nunca "message.channels" — o bot não deve
+# tentar responder a toda mensagem de todo canal em que está presente.
+BOT_SCOPES = [
+    "app_mentions:read",
+    "im:history",
+    "im:read",
+    "chat:write",
+]
+
 
 class SlackOAuthError(Exception):
     pass
@@ -44,6 +61,7 @@ def build_authorization_url(state: str) -> str:
     params = {
         "client_id": settings.SLACK_CLIENT_ID,
         "redirect_uri": settings.SLACK_OAUTH_REDIRECT_URI,
+        "scope": ",".join(BOT_SCOPES),
         "user_scope": ",".join(USER_SCOPES),
         "state": state,
     }

@@ -40,3 +40,32 @@ class OAuthToken(TimestampedModel):
     @refresh_token.setter
     def refresh_token(self, value: str) -> None:
         self.refresh_token_encrypted = encrypt(value) if value else ""
+
+
+class SlackWorkspace(TimestampedModel):
+    """
+    Instalação do app Slack em um workspace (§9, §16 Fase 2 — canal bidirecional).
+
+    O bot token (xoxb-) é emitido uma vez por workspace no Slack — não por
+    usuário conectado — então fica separado do OAuthToken (que guarda o user
+    token xoxp- de cada pessoa que conectou sua conta). É usado para receber
+    eventos da Events API e responder via chat.postMessage como o bot, mesmo
+    quando quem escreveu não tem (ou ainda não fez) sua própria conexão OAuth.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team_id = models.CharField(max_length=32, unique=True)
+    team_name = models.CharField(max_length=255, blank=True, default="")
+    bot_user_id = models.CharField(max_length=32, blank=True, default="")
+    bot_access_token_encrypted = models.TextField()
+
+    def __str__(self) -> str:
+        return f"SlackWorkspace({self.team_id}, {self.team_name})"
+
+    @property
+    def bot_access_token(self) -> str:
+        return decrypt(self.bot_access_token_encrypted)
+
+    @bot_access_token.setter
+    def bot_access_token(self, value: str) -> None:
+        self.bot_access_token_encrypted = encrypt(value)
