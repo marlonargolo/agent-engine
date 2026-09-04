@@ -1,61 +1,62 @@
-# Agente Pessoal — Fase 1
+# Agente Pessoal — Fase 2 (versão operacional)
 
 Assistente pessoal/profissional orientado a ações, acessível via WhatsApp,
-que interpreta linguagem natural, consulta múltiplas ferramentas (Gmail,
-Slack, Google Calendar, Lovable), cruza informações e executa ações com
-aprovação quando necessário.
-
-Este repositório está em desenvolvimento incremental. Ver `ARCHITECTURE.md`
-para a visão geral e o estado de cada etapa.
+que interpreta linguagem natural, consulta Google Calendar, Gmail e Slack
+via APIs reais, cruza informações de múltiplas fontes e executa ações
+sensíveis somente com aprovação explícita.
 
 ## Stack
 
 - Python 3.12 / Django 5 + DRF
-- PostgreSQL
-- Redis + Celery (fila e scheduler)
+- PostgreSQL, Redis + Celery
 - Docker / docker-compose
+- Anthropic SDK (`anthropic`) e OpenAI SDK (`openai`) para tool calling real
+- `cryptography` (Fernet) para tokens OAuth criptografados em repouso
 
 ## Rodando localmente
 
 ```bash
-cp .env.example .env  # preencha os valores reais
+cp .env.example .env  # preencha os valores reais (ver docs específicas abaixo)
 docker compose up --build
 ```
 
-Sem Docker (dev rápido, banco SQLite de teste):
-
-```bash
-pip install -r requirements.txt
-python manage.py migrate --settings=config.settings.development
-python manage.py runserver --settings=config.settings.development
-```
-
-## Testes
+Testes automatizados (não exigem Postgres/Redis reais nem credenciais de API):
 
 ```bash
 DJANGO_SETTINGS_MODULE=config.settings.testing python -m pytest -q
 ```
 
-## Estado atual (Etapa 1 concluída)
+## Documentação
 
-- [x] Projeto Django com apps modulares (`agent`, `integrations`, `memory`,
-      `scheduler`, `events`, `tasks`, `audit`, `core`)
-- [x] Configuração por ambiente (`development` / `testing` / `production`)
-- [x] Modelo de dados inicial (User, Conversation, Message, Integration,
-      CredentialReference, Task, TaskExecution, Reminder, Routine,
-      EventReference, Memory\*, AuditLog)
-- [x] Contrato `IntegrationAdapter` / `ToolResult` / `ToolCapability`
-- [x] `ToolRegistry` central
-- [x] Primeiro adapter real (`CalendarAdapter`, modo mock honesto até a
-      Etapa 5, quando o OAuth do Google é implementado)
-- [x] Logging estruturado com redação automática de secrets
-- [x] Testes unitários (13 passando)
-- [ ] WhatsApp Webhook — Etapa 3
-- [ ] ClaudeProvider — Etapa 4
-- [ ] Google Calendar real (OAuth) — Etapa 5
-- [ ] Gmail — Etapa 7
-- [ ] Slack — Etapa 8
-- [ ] Scheduler / EventEngine / Reminders — Etapa 9
-- [ ] Lovable — Etapa 10 (conforme capacidades oficiais confirmadas)
+| Arquivo | Conteúdo |
+|---|---|
+| `ARCHITECTURE.md` | Visão geral, módulos, fluxo do Agent Engine |
+| `WHATSAPP.md` | Como configurar o app Meta e o webhook |
+| `GOOGLE.md` | OAuth Google (Calendar + Gmail) |
+| `GMAIL.md` | Sintaxe de busca, threads, envio |
+| `SLACK.md` | OAuth Slack, escopos, endpoints |
+| `AI_PROVIDERS.md` | Claude e OpenAI, como o tool calling funciona |
+| `SECURITY.md` | Criptografia de tokens, validação de webhook, auditoria |
+| `INTEGRATIONS.md` | Status real de cada integração, incluindo Lovable/Claude Code |
+| `API.md` | Todos os endpoints HTTP |
+| `DEPLOY.md` | Passo a passo de deploy em VPS |
+| `SMOKE_TEST.md` | Roteiro de validação manual pós-deploy |
+| `TROUBLESHOOTING.md` | Erros comuns e como resolver |
 
-Ver plano completo de etapas em `ARCHITECTURE.md`.
+## Estado desta entrega
+
+Ver a tabela de status completa (REAL / PARTIAL / BLOCKED / NOT_SUPPORTED)
+na mensagem de entrega. Resumo:
+
+- **WhatsApp, Google Calendar, Gmail, Slack, OpenAI, Anthropic**: código de
+  produção real (OAuth real, HTTP real, sem mocks fora de testes).
+- **Lovable, Claude Code**: sem API oficial para o que precisávamos —
+  documentado em `INTEGRATIONS.md`, nenhum scraping ou endpoint inventado.
+- **43 testes automatizados passando**, cobrindo tool calling, multi-tool,
+  fluxo de aprovação, OAuth (com verificação de criptografia), webhook,
+  DateResolver e os dois AI providers.
+- Migrations e CRUD validados contra um **PostgreSQL real** neste ambiente.
+- Chamadas reais às APIs externas (Google/Slack/Meta/OpenAI/Anthropic) não
+  puderam ser exercitadas neste sandbox por falta de egress de rede e de
+  credenciais reais — ver `SMOKE_TEST.md` para o roteiro de validação no
+  seu servidor.

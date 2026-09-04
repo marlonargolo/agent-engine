@@ -17,3 +17,8 @@ CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+import os as _os  # noqa: E402
+
+# Chave de teste determinística — NUNCA usar em produção (ver SECURITY.md).
+_os.environ.setdefault("TOKEN_ENCRYPTION_KEY", "Jg-JqEAZWjiC4BUQUbPHd-VmG-R2AtDwg5qbATptUis=")

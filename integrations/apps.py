@@ -6,10 +6,13 @@ class IntegrationsConfig(AppConfig):
     name = 'integrations'
 
     def ready(self):
-        # Registro automático de adapters no ToolRegistry central (§28, §48).
-        # Novas integrações só precisam se registrar aqui — o AgentEngine
-        # nunca precisa ser alterado.
         from core.tool_registry import registry
         from integrations.calendar.adapter import CalendarAdapter
+        from integrations.claude_provider.adapter import ClaudeProvider
+        from integrations.gmail.adapter import GmailAdapter
+        from integrations.whatsapp.adapter import WhatsAppAdapter
 
         registry.register(CalendarAdapter())
+        registry.register(ClaudeProvider())
+        registry.register(GmailAdapter())
+        registry.register(WhatsAppAdapter())
