@@ -8,8 +8,9 @@
 | Google Calendar | **REAL** | Calendar API v3 |
 | Gmail | **REAL** | Gmail API v1 |
 | Slack | **REAL** | Slack Web API (user token) |
-| OpenAI | **REAL** | Chat Completions + function calling |
-| Anthropic | **REAL** | Messages API + tool use |
+| Facebook Ads | **REAL** | Meta Marketing API (leitura de campanhas e insights) |
+| OpenAI | **REAL** | Chat Completions + function calling; transcrição de áudio (Whisper) e geração de imagens |
+| Anthropic | **REAL** | Messages API + tool use + busca na internet (tool nativa `web_search`, server-side) |
 
 "REAL" aqui significa: o código faz chamadas HTTP reais para o endpoint
 oficial documentado, com parsing real da resposta. Não significa que foi

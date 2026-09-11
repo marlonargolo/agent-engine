@@ -60,6 +60,11 @@ class ToolResult:
     data: Any = None
     metadata: dict = field(default_factory=dict)
     error: ToolError | None = None
+    # Payloads binários (ex.: bytes de uma imagem gerada) que uma ferramenta
+    # produz para entrega direta ao usuário (ex.: WhatsApp), nunca para o
+    # modelo — por isso NÃO aparecem em as_dict(). Cada item:
+    # {"bytes": b"...", "mime_type": "image/png", "caption": "..."}.
+    attachments: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         payload = {
@@ -74,8 +79,18 @@ class ToolResult:
         return payload
 
     @classmethod
-    def ok(cls, source: str, operation: str, data: Any = None, metadata: dict | None = None) -> "ToolResult":
-        return cls(success=True, source=source, operation=operation, data=data, metadata=metadata or {})
+    def ok(
+        cls,
+        source: str,
+        operation: str,
+        data: Any = None,
+        metadata: dict | None = None,
+        attachments: list[dict] | None = None,
+    ) -> "ToolResult":
+        return cls(
+            success=True, source=source, operation=operation, data=data,
+            metadata=metadata or {}, attachments=attachments or [],
+        )
 
     @classmethod
     def fail(cls, source: str, operation: str, code: ErrorCode, message: str) -> "ToolResult":

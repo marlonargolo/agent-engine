@@ -40,6 +40,11 @@ class AgentEngine:
         # injeção de dependência para testes; em produção resolve do
         # ToolRegistry (registrado em integrations/apps.py).
         self._claude_override = claude_provider
+        # Anexos binários (ex.: imagem gerada por image_generation.generate)
+        # produzidos durante o turno mais recente — nunca passam pelo texto
+        # trocado com o Claude (ver ToolResult.attachments), então o
+        # webhook do WhatsApp os lê daqui após a chamada para entregá-los.
+        self.pending_attachments: list[dict] = []
 
     def _get_claude(self):
         if self._claude_override is not None:
@@ -49,6 +54,7 @@ class AgentEngine:
     def handle_inbound_text(
         self, user: User, conversation: Conversation, text: str, external_message_id: str | None = None
     ) -> str:
+        self.pending_attachments = []
         history = build_conversation_history(conversation)
         Message.objects.create(
             conversation=conversation,
@@ -57,12 +63,65 @@ class AgentEngine:
             raw_text=text,
             external_message_id=external_message_id or None,
         )
+        return self._dispatch_turn(user, conversation, history, turn_content=text, confirmation_text=text)
 
+    def handle_inbound_audio(
+        self, user: User, conversation: Conversation, transcription: str, external_message_id: str | None = None
+    ) -> str:
+        """Processa um áudio já transcrito em texto (§12) — a transcrição em
+        si acontece antes, no webhook do WhatsApp, via TranscriptionAdapter."""
+        self.pending_attachments = []
+        history = build_conversation_history(conversation)
+        Message.objects.create(
+            conversation=conversation,
+            direction=Message.Direction.INBOUND,
+            content_type=Message.ContentType.AUDIO,
+            raw_text="",
+            transcription=transcription,
+            external_message_id=external_message_id or None,
+        )
+        return self._dispatch_turn(
+            user, conversation, history, turn_content=transcription, confirmation_text=transcription
+        )
+
+    def handle_inbound_image(
+        self,
+        user: User,
+        conversation: Conversation,
+        content_blocks: list[dict],
+        caption: str = "",
+        external_message_id: str | None = None,
+    ) -> str:
+        """Processa uma imagem recebida, repassando-a ao Claude com suporte a
+        visão (content blocks tipo 'image'). `content_blocks` já vem montado
+        pelo webhook do WhatsApp (imagem em base64 + legenda, se houver)."""
+        self.pending_attachments = []
+        history = build_conversation_history(conversation)
+        Message.objects.create(
+            conversation=conversation,
+            direction=Message.Direction.INBOUND,
+            content_type=Message.ContentType.IMAGE,
+            raw_text=caption or "",
+            external_message_id=external_message_id or None,
+        )
+        return self._dispatch_turn(
+            user, conversation, history, turn_content=content_blocks, confirmation_text=caption or ""
+        )
+
+    def _dispatch_turn(
+        self,
+        user: User,
+        conversation: Conversation,
+        history: list[dict],
+        *,
+        turn_content: str | list[dict],
+        confirmation_text: str,
+    ) -> str:
         memory, _ = ConversationMemory.objects.get_or_create(conversation=conversation)
         if memory.pending_confirmation:
-            reply = resolve_pending_confirmation(user, conversation, memory, text)
+            reply = resolve_pending_confirmation(user, conversation, memory, confirmation_text)
         else:
-            reply = self._run_turn(user, conversation, text, history)
+            reply = self._run_turn(user, conversation, turn_content, history)
 
         Message.objects.create(
             conversation=conversation,
@@ -72,13 +131,15 @@ class AgentEngine:
         )
         return reply
 
-    def _run_turn(self, user: User, conversation: Conversation, text: str, history: list[dict]) -> str:
+    def _run_turn(
+        self, user: User, conversation: Conversation, content: str | list[dict], history: list[dict]
+    ) -> str:
         claude = self._get_claude()
         if claude is None:
             logger.error("claude_provider_not_registered")
             return "O motor de IA (Claude) não está disponível nesta instalação."
 
-        messages = history + [{"role": "user", "content": text}]
+        messages = history + [{"role": "user", "content": content}]
         system = build_system_prompt(user)
         tools = build_claude_tools()
 
@@ -123,6 +184,8 @@ class AgentEngine:
         for block in tool_use_blocks:
             tool_operation = from_claude_tool_name(block["name"])
             exec_result = tool_registry.execute(user, tool_operation, block.get("input", {}))
+            if exec_result.success and exec_result.attachments:
+                self.pending_attachments.extend(exec_result.attachments)
             create_audit_entry(
                 user,
                 intent=tool_operation,

@@ -5,6 +5,12 @@ Está registrado no ToolRegistry apenas por uniformidade de health check
 (§36); suas capabilities NÃO são oferecidas a si mesmo como tool (ver
 agent/executor, que filtra o prefixo "claude." da lista de tools do
 Claude) — o AgentEngine chama `execute(user, "generate", ...)` diretamente.
+
+Pesquisa na internet: usa a tool nativa `web_search` da Messages API do
+Claude — roda no lado do servidor da Anthropic, sem cliente/adapter próprio
+e sem credencial adicional (usa o mesmo ANTHROPIC_API_KEY). Habilitada por
+padrão via ANTHROPIC_WEB_SEARCH_ENABLED; ver `_web_search_tool_definition`.
+Documentação: https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-search-tool
 """
 from __future__ import annotations
 
@@ -32,6 +38,8 @@ class ClaudeProvider(IntegrationAdapter):
         self._configured = bool(settings.ANTHROPIC_API_KEY)
         self._client = client
         self._model = settings.ANTHROPIC_MODEL
+        self._web_search_enabled = settings.ANTHROPIC_WEB_SEARCH_ENABLED
+        self._web_search_max_uses = settings.ANTHROPIC_WEB_SEARCH_MAX_USES
 
     def _get_client(self):
         if self._client is not None:
@@ -93,7 +101,9 @@ class ClaudeProvider(IntegrationAdapter):
             )
         messages = parameters.get("messages", [])
         system = parameters.get("system", "")
-        tools = parameters.get("tools") or None
+        tools = list(parameters.get("tools") or [])
+        if self._web_search_enabled:
+            tools.append(self._web_search_tool_definition())
         max_tokens = parameters.get("max_tokens", 1024)
 
         try:
@@ -117,10 +127,24 @@ class ClaudeProvider(IntegrationAdapter):
             metadata={"model": response.model},
         )
 
+    def _web_search_tool_definition(self) -> dict:
+        definition = {"type": "web_search_20260209", "name": "web_search"}
+        if self._web_search_max_uses:
+            definition["max_uses"] = self._web_search_max_uses
+        return definition
+
     @staticmethod
     def _block_to_dict(block) -> dict:
         if block.type == "text":
             return {"type": "text", "text": block.text}
         if block.type == "tool_use":
             return {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
+        # Blocos de tools server-side (ex.: server_tool_use, web_search_tool_result)
+        # e quaisquer outros tipos não tratados explicitamente acima: preserva o
+        # payload completo do SDK. Necessário para ecoar corretamente de volta ao
+        # Claude quando a resposta mistura web_search com uma tool_use nossa na
+        # mesma rodada — reduzir para {"type": ...} perderia campos obrigatórios
+        # (tool_use_id, content, citations) e quebraria a próxima chamada.
+        if hasattr(block, "model_dump"):
+            return block.model_dump()
         return {"type": block.type}

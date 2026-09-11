@@ -25,6 +25,22 @@ OPENAI_MODEL=gpt-4o
   com `tools=[...]` reais — tool calling nativo, sem prompt engineering
   manual para simular chamadas de função.
 
+### Busca na internet (tool nativa `web_search`)
+
+O `ClaudeProvider` efetivamente usado pelo Agent Engine
+(`integrations/claude_provider/adapter.py`) inclui automaticamente a tool
+nativa `web_search` da Messages API em toda chamada ao Claude — ela roda no
+lado do servidor da Anthropic (nenhum código nosso executa a busca) e não
+precisa de nenhuma credencial além do `ANTHROPIC_API_KEY` já configurado.
+
+- `ANTHROPIC_WEB_SEARCH_ENABLED` (padrão `true`): liga/desliga a capacidade.
+- `ANTHROPIC_WEB_SEARCH_MAX_USES` (padrão `5`): limite de buscas por turno,
+  para controlar custo.
+
+O Claude decide sozinho quando pesquisar (perguntas sobre notícias,
+cotações, eventos recentes, qualquer coisa que dependa de dado atual) — não
+exige nenhuma ação do usuário nem aprovação, já que é uma consulta.
+
 ## OpenAI
 
 - Obtenha a chave em https://platform.openai.com/api-keys

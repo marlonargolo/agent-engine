@@ -125,3 +125,60 @@ def test_generate_passes_tools_to_client_when_present(settings):
 
     assert "tools" in client.messages.last_kwargs
     assert client.messages.last_kwargs["tools"][0]["name"] == "calendar__list"
+
+
+def test_generate_includes_web_search_tool_by_default(settings):
+    settings.ANTHROPIC_API_KEY = "test-key"
+    settings.ANTHROPIC_WEB_SEARCH_ENABLED = True
+    settings.ANTHROPIC_WEB_SEARCH_MAX_USES = 5
+    client = _FakeAnthropicClient(response=_FakeResponse([_FakeTextBlock("ok")]))
+    provider = ClaudeProvider(client=client)
+
+    provider.execute(user=None, operation="generate", parameters={"messages": []})
+
+    web_search_tools = [t for t in client.messages.last_kwargs["tools"] if t.get("name") == "web_search"]
+    assert web_search_tools == [{"type": "web_search_20260209", "name": "web_search", "max_uses": 5}]
+
+
+def test_generate_omits_web_search_tool_when_disabled(settings):
+    settings.ANTHROPIC_API_KEY = "test-key"
+    settings.ANTHROPIC_WEB_SEARCH_ENABLED = False
+    client = _FakeAnthropicClient(response=_FakeResponse([_FakeTextBlock("ok")]))
+    provider = ClaudeProvider(client=client)
+
+    provider.execute(
+        user=None,
+        operation="generate",
+        parameters={"messages": [], "tools": [{"name": "calendar__list", "description": "x", "input_schema": {}}]},
+    )
+
+    tool_names = [t.get("name") for t in client.messages.last_kwargs["tools"]]
+    assert "web_search" not in tool_names
+
+
+class _FakeServerToolResultBlock:
+    type = "web_search_tool_result"
+
+    def __init__(self, tool_use_id, content):
+        self.tool_use_id = tool_use_id
+        self.content = content
+
+    def model_dump(self):
+        return {"type": self.type, "tool_use_id": self.tool_use_id, "content": self.content}
+
+
+def test_generate_preserves_full_payload_for_server_tool_blocks(settings):
+    """web_search_tool_result (e outros blocos server-side) precisam ser
+    ecoados de volta ao Claude com todos os campos — reduzir a {"type": ...}
+    perderia dados obrigatórios e quebraria a próxima chamada em turnos com
+    múltiplas tools (§13)."""
+    settings.ANTHROPIC_API_KEY = "test-key"
+    block = _FakeServerToolResultBlock(tool_use_id="srvtoolu_1", content=[{"type": "web_search_result", "url": "https://x"}])
+    client = _FakeAnthropicClient(response=_FakeResponse([block]))
+    provider = ClaudeProvider(client=client)
+
+    result = provider.execute(user=None, operation="generate", parameters={"messages": []})
+
+    assert result.data["content"] == [
+        {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": [{"type": "web_search_result", "url": "https://x"}]}
+    ]

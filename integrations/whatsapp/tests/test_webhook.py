@@ -64,6 +64,8 @@ def test_incoming_text_message_triggers_agent_and_sends_reply(settings, monkeypa
     from integrations.whatsapp import views as views_module
 
     class FakeAgentEngine:
+        pending_attachments: list = []
+
         def handle_inbound_text(self, user, conversation, text, external_message_id=None):
             Message.objects.create(
                 conversation=conversation, direction=Message.Direction.INBOUND,

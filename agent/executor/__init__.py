@@ -14,7 +14,10 @@ from core.tool_registry import registry as tool_registry
 # - whatsapp.*: é o canal de saída, controlado pelo AgentEngine, não uma
 #   decisão do modelo.
 # - claude.*: o próprio provedor de IA não se auto-invoca como tool.
-EXCLUDED_TOOL_PREFIXES = ("whatsapp.", "claude.")
+# - transcription.*: acionado automaticamente pelo webhook do WhatsApp antes
+#   do turno do agente (áudio já chega transcrito em texto), não uma decisão
+#   do modelo.
+EXCLUDED_TOOL_PREFIXES = ("whatsapp.", "claude.", "transcription.")
 
 
 def to_claude_tool_name(tool_operation: str) -> str:

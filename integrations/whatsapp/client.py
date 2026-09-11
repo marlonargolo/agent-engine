@@ -50,6 +50,27 @@ class WhatsAppClient:
         response = requests.post(self._messages_url(), json=payload, headers=self._headers(), timeout=timeout)
         return self._parse(response)
 
+    def send_image(self, to: str, media_id: str, caption: str = "", timeout: float = 15.0) -> dict:
+        image_payload = {"id": media_id}
+        if caption:
+            image_payload["caption"] = caption
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to,
+            "type": "image",
+            "image": image_payload,
+        }
+        response = requests.post(self._messages_url(), json=payload, headers=self._headers(), timeout=timeout)
+        return self._parse(response)
+
+    def upload_media(self, file_bytes: bytes, mime_type: str, filename: str = "file", timeout: float = 30.0) -> dict:
+        url = f"{self._base_url}/{self._api_version}/{self._phone_number_id}/media"
+        files = {"file": (filename, file_bytes, mime_type)}
+        data = {"messaging_product": "whatsapp", "type": mime_type}
+        response = requests.post(url, headers=self._headers(), files=files, data=data, timeout=timeout)
+        return self._parse(response)
+
     def get_media_url(self, media_id: str, timeout: float = 15.0) -> dict:
         url = f"{self._base_url}/{self._api_version}/{media_id}"
         response = requests.get(url, headers=self._headers(), timeout=timeout)

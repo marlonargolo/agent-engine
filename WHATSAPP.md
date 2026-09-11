@@ -51,12 +51,44 @@ qualquer mensagem recebida no número conectado vai disparar
 3. chama o `AgentEngine`;
 4. envia a resposta de volta via `POST https://graph.facebook.com/{version}/{phone_number_id}/messages`.
 
-## 5. Limitações desta versão
+## 5. Imagens e áudio (visão e transcrição de voz)
 
-- **Áudio**: mensagens de áudio são recebidas e persistidas, mas a
-  transcrição ainda não está implementada — o usuário recebe um aviso
-  pedindo para reenviar em texto (ver `integrations/whatsapp/views.py`).
-  Download de mídia (`integrations/whatsapp/client.py::download_media`)
-  já está pronto para quando a transcrição for adicionada.
+Além de texto, o agente entende:
+
+- **Imagens**: baixadas via Graph API (`WhatsAppAdapter.download_media`) e
+  enviadas ao Claude como content block de visão (base64), junto com a
+  legenda da mensagem (se houver). O Claude descreve/analisa a imagem e
+  responde no mesmo turno — pode inclusive usar tools normalmente (ex.:
+  "aqui está o boleto, me lembra de pagar dia 10" cria um evento na agenda).
+  Não requer configuração adicional além do próprio `ANTHROPIC_API_KEY`.
+- **Áudio**: a Messages API do Claude não aceita áudio como entrada, então
+  o áudio é primeiro transcrito via API de voz da OpenAI (Whisper) e só
+  então repassado ao Claude como texto. Requer `OPENAI_API_KEY` configurado
+  (ver `.env.example` e `integrations/audio_transcription/`). Sem essa
+  chave configurada, o agente informa honestamente que a transcrição não
+  está disponível — nunca finge ter entendido o áudio.
+
+### Geração de imagens (ChatGPT/OpenAI assume a tarefa)
+
+Sempre que o usuário pedir para criar, gerar, desenhar ou ilustrar uma
+imagem, o Claude aciona a ferramenta `image_generation.generate`
+(`integrations/image_generation/`), que chama a API de imagens da OpenAI.
+A imagem gerada é entregue como mensagem de imagem no próprio WhatsApp
+(upload via `WhatsAppClient.upload_media` + `send_image`), com a resposta
+do agente como legenda — não como texto descrevendo a imagem.
+
+- Requer `OPENAI_API_KEY` (a mesma usada para transcrição de áudio) e,
+  opcionalmente, `OPENAI_IMAGE_MODEL` (padrão: `gpt-image-1`).
+- Não exige confirmação do usuário antes de executar — é um artefato
+  gerado e entregue dentro da própria conversa, diferente de ações que
+  alteram sistemas externos (e-mail, agenda, Slack).
+- Os bytes da imagem nunca são enviados de volta ao Claude como texto —
+  isso estouraria o contexto e o custo em tokens. Apenas um resumo (mime
+  type, tamanho) volta para o modelo; os bytes trafegam por um canal
+  separado (`ToolResult.attachments`) até o WhatsApp.
+
+## 6. Limitações desta versão
+
 - Números de teste da Meta só enviam mensagens para até 5 números
   previamente cadastrados como destinatários de teste.
+- Vídeos e documentos recebidos ainda não são processados.

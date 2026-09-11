@@ -136,6 +136,11 @@ LOGGING = {
 # ---------------------------------------------------------------------------
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5")
+# Pesquisa na internet (§7) — tool nativa `web_search` da Messages API do
+# Claude (server-side, sem credencial adicional). MAX_USES limita quantas
+# buscas o modelo pode fazer em um único turno, por custo.
+ANTHROPIC_WEB_SEARCH_ENABLED = os.getenv("ANTHROPIC_WEB_SEARCH_ENABLED", "true").lower() == "true"
+ANTHROPIC_WEB_SEARCH_MAX_USES = int(os.getenv("ANTHROPIC_WEB_SEARCH_MAX_USES", "5"))
 
 WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
@@ -151,12 +156,26 @@ GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")
 GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "")
 GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI", "")
 
+FACEBOOK_ADS_ACCESS_TOKEN = os.getenv("FACEBOOK_ADS_ACCESS_TOKEN", "")
+FACEBOOK_ADS_AD_ACCOUNT_ID = os.getenv("FACEBOOK_ADS_AD_ACCOUNT_ID", "")
+FACEBOOK_ADS_API_VERSION = os.getenv("FACEBOOK_ADS_API_VERSION", "v21.0")
+FACEBOOK_GRAPH_BASE_URL = os.getenv("FACEBOOK_GRAPH_BASE_URL", "https://graph.facebook.com")
+
 SLACK_CLIENT_ID = os.getenv("SLACK_CLIENT_ID", "")
 SLACK_CLIENT_SECRET = os.getenv("SLACK_CLIENT_SECRET", "")
 SLACK_SIGNING_SECRET = os.getenv("SLACK_SIGNING_SECRET", "")
 SLACK_OAUTH_REDIRECT_URI = os.getenv("SLACK_OAUTH_REDIRECT_URI", "")
 
 LOVABLE_API_KEY = os.getenv("LOVABLE_API_KEY", "")
+
+# OpenAI — usado apenas para transcrição de áudio (Whisper) das mensagens de
+# voz recebidas pelo WhatsApp, já que a Messages API do Claude não aceita
+# áudio como entrada (ver integrations/audio_transcription).
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_TRANSCRIPTION_MODEL = os.getenv("OPENAI_TRANSCRIPTION_MODEL", "whisper-1")
+# Geração de imagens (§7) — quando o usuário pede para criar/gerar uma
+# imagem, o Claude aciona esta ferramenta e a OpenAI assume a tarefa.
+OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
 
 
 CACHES = {

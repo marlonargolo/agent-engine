@@ -63,6 +63,7 @@ class Message(TimestampedModel):
     class ContentType(models.TextChoices):
         TEXT = "text", "Texto"
         AUDIO = "audio", "Áudio"
+        IMAGE = "image", "Imagem"
         SYSTEM = "system", "Sistema"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

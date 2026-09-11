@@ -205,3 +205,92 @@ def test_claude_failure_never_reported_as_success(user_and_conversation):
 
     assert "Não consegui consultar o Claude" in reply
     assert AuditLog.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_image_generation_attachment_is_collected_but_never_sent_back_to_claude(user_and_conversation, monkeypatch):
+    """A imagem gerada (image_generation.generate) precisa chegar ao usuário
+    via WhatsApp, mas os bytes NUNCA devem trafegar de volta para o Claude
+    como parte do tool_result (custo de tokens e vazamento de payload
+    binário) — ver ToolResult.attachments em integrations/base.py."""
+    user, conversation = user_and_conversation
+    claude = _FakeClaudeProvider(
+        [
+            _tool_use_result("image_generation__generate", {"prompt": "um gato astronauta"}),
+            _text_result("Prontinho, gerei a imagem do gato astronauta!"),
+        ]
+    )
+    engine = AgentEngine(claude_provider=claude)
+
+    fake_image_result = ToolResult.ok(
+        source="image_generation",
+        operation="generate",
+        data={"generated": True, "mime_type": "image/png", "size_bytes": 3},
+        attachments=[{"bytes": b"abc", "mime_type": "image/png", "caption": "um gato astronauta"}],
+    )
+    from agent import engine as engine_module
+
+    monkeypatch.setattr(engine_module.tool_registry, "execute", lambda user, op, params: fake_image_result)
+
+    reply = engine.handle_inbound_text(user, conversation, "gera uma imagem de um gato astronauta")
+
+    assert reply == "Prontinho, gerei a imagem do gato astronauta!"
+    assert engine.pending_attachments == [{"bytes": b"abc", "mime_type": "image/png", "caption": "um gato astronauta"}]
+    second_call_messages = claude.calls[1]["parameters"]["messages"]
+    tool_result_content = second_call_messages[-1]["content"][0]["content"]
+    assert "abc" not in tool_result_content
+    assert "attachments" not in tool_result_content
+
+
+@pytest.mark.django_db
+def test_handle_inbound_text_resets_pending_attachments_between_calls(user_and_conversation):
+    user, conversation = user_and_conversation
+    claude = _FakeClaudeProvider([_text_result("oi")])
+    engine = AgentEngine(claude_provider=claude)
+    engine.pending_attachments = [{"bytes": b"leftover", "mime_type": "image/png"}]
+
+    engine.handle_inbound_text(user, conversation, "oi")
+
+    assert engine.pending_attachments == []
+
+
+@pytest.mark.django_db
+def test_handle_inbound_audio_persists_transcription_and_uses_it_as_prompt(user_and_conversation):
+    """§12 — o áudio já chega transcrito (a transcrição em si acontece no
+    webhook, via TranscriptionAdapter); o AgentEngine só precisa persistir a
+    transcrição e tratá-la como o texto do turno."""
+    user, conversation = user_and_conversation
+    claude = _FakeClaudeProvider([_text_result("Você não tem nada agendado para amanhã.")])
+    engine = AgentEngine(claude_provider=claude)
+
+    reply = engine.handle_inbound_audio(user, conversation, "O que eu tenho amanhã?", external_message_id="wamid.audio1")
+
+    assert reply == "Você não tem nada agendado para amanhã."
+    inbound = Message.objects.get(conversation=conversation, direction=Message.Direction.INBOUND)
+    assert inbound.content_type == Message.ContentType.AUDIO
+    assert inbound.transcription == "O que eu tenho amanhã?"
+    assert inbound.raw_text == ""
+    first_call_messages = claude.calls[0]["parameters"]["messages"]
+    assert first_call_messages[-1]["content"] == "O que eu tenho amanhã?"
+
+
+@pytest.mark.django_db
+def test_handle_inbound_image_sends_vision_content_blocks_to_claude(user_and_conversation):
+    user, conversation = user_and_conversation
+    claude = _FakeClaudeProvider([_text_result("Essa é uma nota fiscal no valor de R$ 50.")])
+    engine = AgentEngine(claude_provider=claude)
+    content_blocks = [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "ZmFrZQ=="}},
+        {"type": "text", "text": "quanto é isso?"},
+    ]
+
+    reply = engine.handle_inbound_image(
+        user, conversation, content_blocks, caption="quanto é isso?", external_message_id="wamid.img1"
+    )
+
+    assert reply == "Essa é uma nota fiscal no valor de R$ 50."
+    inbound = Message.objects.get(conversation=conversation, direction=Message.Direction.INBOUND)
+    assert inbound.content_type == Message.ContentType.IMAGE
+    assert inbound.raw_text == "quanto é isso?"
+    first_call_messages = claude.calls[0]["parameters"]["messages"]
+    assert first_call_messages[-1]["content"] == content_blocks

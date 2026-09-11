@@ -53,6 +53,13 @@ class WhatsAppAdapter(IntegrationAdapter):
                 requires_approval=False,
                 parameters_schema={"to": "string", "body": "string"},
             ),
+            ToolCapability(
+                name="whatsapp.send_image",
+                description="Envia uma imagem (bytes) para o usuário no WhatsApp.",
+                risk_level=RiskLevel.QUERY,
+                requires_approval=False,
+                parameters_schema={"to": "string", "image_bytes": "bytes", "mime_type": "string", "caption": "string"},
+            ),
         ]
 
     def connect(self, user) -> ToolResult:
@@ -88,12 +95,30 @@ class WhatsAppAdapter(IntegrationAdapter):
             )
         if operation == "send":
             return self._send(parameters)
+        if operation == "send_image":
+            return self._send_image(parameters)
         return ToolResult.fail(
             source=self.name,
             operation=operation,
             code=ErrorCode.NOT_SUPPORTED,
             message=f"Operação '{operation}' não é suportada pelo WhatsAppAdapter.",
         )
+
+    def download_media(self, media_id: str) -> tuple[bytes, str]:
+        """
+        Baixa uma mídia (imagem/áudio) recebida no WhatsApp pelo seu media id.
+
+        Retorna (bytes, mime_type). Lança WhatsAppAPIError em caso de falha.
+        Método direto (não uma capability/tool) — usado internamente pelo
+        webhook (views.py) para processar imagens e áudios recebidos, nunca
+        chamado pelo Claude como decisão de tool use.
+        """
+        client = self._get_client()
+        media_info = client.get_media_url(media_id)
+        media_url = media_info["url"]
+        mime_type = media_info.get("mime_type", "application/octet-stream")
+        content = client.download_media(media_url)
+        return content, mime_type
 
     def _send(self, parameters: dict) -> ToolResult:
         to = parameters.get("to")
@@ -128,6 +153,55 @@ class WhatsAppAdapter(IntegrationAdapter):
         return ToolResult.ok(
             source=self.name,
             operation="send",
+            data={"message_id": message_id},
+            metadata={"raw": response},
+        )
+
+    def _send_image(self, parameters: dict) -> ToolResult:
+        to = parameters.get("to")
+        image_bytes = parameters.get("image_bytes")
+        mime_type = parameters.get("mime_type", "image/png")
+        caption = parameters.get("caption", "")
+        if not to or not image_bytes:
+            return ToolResult.fail(
+                source=self.name,
+                operation="send_image",
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Parâmetros obrigatórios ausentes: 'to' e 'image_bytes'.",
+            )
+        try:
+            client = self._get_client()
+            upload_response = client.upload_media(image_bytes, mime_type, filename="image")
+            media_id = upload_response.get("id")
+            if not media_id:
+                return ToolResult.fail(
+                    source=self.name,
+                    operation="send_image",
+                    code=ErrorCode.EXTERNAL_SERVICE_ERROR,
+                    message="Upload de mídia não retornou um media id.",
+                )
+            response = client.send_image(to=to, media_id=media_id, caption=caption)
+        except requests.exceptions.Timeout:
+            return ToolResult.fail(
+                source=self.name,
+                operation="send_image",
+                code=ErrorCode.TIMEOUT,
+                message="Tempo esgotado ao tentar enviar imagem via WhatsApp.",
+            )
+        except WhatsAppAPIError as exc:
+            return ToolResult.fail(
+                source=self.name,
+                operation="send_image",
+                code=ErrorCode.EXTERNAL_SERVICE_ERROR,
+                message=f"Falha ao enviar imagem via WhatsApp: {exc}",
+            )
+        message_id = None
+        messages = response.get("messages") or []
+        if messages:
+            message_id = messages[0].get("id")
+        return ToolResult.ok(
+            source=self.name,
+            operation="send_image",
             data={"message_id": message_id},
             metadata={"raw": response},
         )

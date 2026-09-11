@@ -84,3 +84,85 @@ def test_execute_fails_honestly_when_not_configured(settings):
 
     assert result.success is False
     assert result.error.code == ErrorCode.INTEGRATION_UNAVAILABLE
+
+
+class _FakeMediaClient:
+    def __init__(self, upload_response=None, send_response=None, error: WhatsAppAPIError | None = None):
+        self._upload_response = upload_response
+        self._send_response = send_response
+        self._error = error
+        self.uploaded = None
+        self.sent_image = None
+
+    def upload_media(self, file_bytes, mime_type, filename="file"):
+        self.uploaded = {"bytes": file_bytes, "mime_type": mime_type, "filename": filename}
+        if self._error:
+            raise self._error
+        return self._upload_response
+
+    def send_image(self, to, media_id, caption=""):
+        self.sent_image = {"to": to, "media_id": media_id, "caption": caption}
+        if self._error:
+            raise self._error
+        return self._send_response
+
+
+def test_send_image_success_uploads_then_sends(settings):
+    settings.WHATSAPP_ACCESS_TOKEN = "token"
+    settings.WHATSAPP_PHONE_NUMBER_ID = "123"
+    client = _FakeMediaClient(
+        upload_response={"id": "media-999"},
+        send_response={"messages": [{"id": "wamid.img1"}]},
+    )
+    adapter = WhatsAppAdapter(client=client)
+
+    result = adapter.execute(
+        user=None, operation="send_image",
+        parameters={"to": "5511999999999", "image_bytes": b"fake-png", "mime_type": "image/png", "caption": "olha só"},
+    )
+
+    assert result.success is True
+    assert result.data["message_id"] == "wamid.img1"
+    assert client.uploaded == {"bytes": b"fake-png", "mime_type": "image/png", "filename": "image"}
+    assert client.sent_image == {"to": "5511999999999", "media_id": "media-999", "caption": "olha só"}
+
+
+def test_send_image_missing_parameters_never_fakes_success(settings):
+    settings.WHATSAPP_ACCESS_TOKEN = "token"
+    settings.WHATSAPP_PHONE_NUMBER_ID = "123"
+    adapter = WhatsAppAdapter(client=_FakeMediaClient())
+
+    result = adapter.execute(user=None, operation="send_image", parameters={"to": "5511999999999"})
+
+    assert result.success is False
+    assert result.error.code == ErrorCode.VALIDATION_ERROR
+
+
+def test_send_image_upload_failure_maps_to_external_service_error(settings):
+    settings.WHATSAPP_ACCESS_TOKEN = "token"
+    settings.WHATSAPP_PHONE_NUMBER_ID = "123"
+    client = _FakeMediaClient(error=WhatsAppAPIError(400, {"error": {"message": "bad file"}}))
+    adapter = WhatsAppAdapter(client=client)
+
+    result = adapter.execute(
+        user=None, operation="send_image",
+        parameters={"to": "5511999999999", "image_bytes": b"fake-png", "mime_type": "image/png"},
+    )
+
+    assert result.success is False
+    assert result.error.code == ErrorCode.EXTERNAL_SERVICE_ERROR
+
+
+def test_send_image_upload_without_media_id_fails_honestly(settings):
+    settings.WHATSAPP_ACCESS_TOKEN = "token"
+    settings.WHATSAPP_PHONE_NUMBER_ID = "123"
+    client = _FakeMediaClient(upload_response={})
+    adapter = WhatsAppAdapter(client=client)
+
+    result = adapter.execute(
+        user=None, operation="send_image",
+        parameters={"to": "5511999999999", "image_bytes": b"fake-png", "mime_type": "image/png"},
+    )
+
+    assert result.success is False
+    assert result.error.code == ErrorCode.EXTERNAL_SERVICE_ERROR
