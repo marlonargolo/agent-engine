@@ -17,6 +17,7 @@ urlpatterns: list = [
                 path("webhooks/slack/", include("integrations.slack.urls")),
                 path("oauth/google/", include("integrations.google_oauth.urls")),
                 path("oauth/slack/", include("integrations.slack_oauth.urls")),
+                path("oauth/facebook/", include("integrations.facebook_oauth.urls")),
                 path("integrations/", include("integrations.api_urls")),
                 path("agent/", include("agent.urls")),
             ]

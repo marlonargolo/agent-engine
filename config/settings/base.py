@@ -156,10 +156,19 @@ GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")
 GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "")
 GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI", "")
 
+# Token de sistema (Business Manager) desta instalação — usado tanto para o
+# fallback global (single-tenant) quanto para clientes que compartilharam a
+# própria conta de anúncios com o nosso Business Manager (ver FACEBOOK_ADS.md).
 FACEBOOK_ADS_ACCESS_TOKEN = os.getenv("FACEBOOK_ADS_ACCESS_TOKEN", "")
 FACEBOOK_ADS_AD_ACCOUNT_ID = os.getenv("FACEBOOK_ADS_AD_ACCOUNT_ID", "")
 FACEBOOK_ADS_API_VERSION = os.getenv("FACEBOOK_ADS_API_VERSION", "v21.0")
 FACEBOOK_GRAPH_BASE_URL = os.getenv("FACEBOOK_GRAPH_BASE_URL", "https://graph.facebook.com")
+
+# Login do Facebook (OAuth) — alternativa por usuário ao compartilhamento via
+# Business Manager acima; cada cliente conecta a própria conta diretamente.
+FACEBOOK_OAUTH_CLIENT_ID = os.getenv("FACEBOOK_OAUTH_CLIENT_ID", "")
+FACEBOOK_OAUTH_CLIENT_SECRET = os.getenv("FACEBOOK_OAUTH_CLIENT_SECRET", "")
+FACEBOOK_OAUTH_REDIRECT_URI = os.getenv("FACEBOOK_OAUTH_REDIRECT_URI", "")
 
 SLACK_CLIENT_ID = os.getenv("SLACK_CLIENT_ID", "")
 SLACK_CLIENT_SECRET = os.getenv("SLACK_CLIENT_SECRET", "")
